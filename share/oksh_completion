@@ -1,0 +1,483 @@
+# SPDX-License-Identifier: 0BSD
+# Copyright (C) 2026 by buhflipexplode <buhflipexplode@proton.me>
+#
+# Programmable tab-completion definitions for oksh(1) on Curve Linux.
+# Requires oksh 7.9-3+ for hyphen/dot/plus command name sanitization.
+
+_oksh_comp_load() {
+	typeset _force _noglob _nounset _old_ifs _cache_dir _sync_cache _stale _db
+	typeset _p _s _d _c _f _k _v _h _rest _mp _dev _path_rem
+	typeset _pkgs_sync _sync_pad _extra_idx _seen _path_seen
+	typeset -i _i _j _n_extra _n_sva _n_sve _n_sv _n_path _n_if _n_dk _n_mp _n_ssh
+
+	_force=${1:-0}
+	case "$-" in
+	*f*) _noglob=1; set +f ;;
+	*) _noglob=0 ;;
+	esac
+	case "$-" in
+	*u*) _nounset=1; set +u ;;
+	*) _nounset=0 ;;
+	esac
+	_old_ifs=${IFS:-' 	
+'}
+
+	# Cache directory for repoc sync DB listing (never world-writable races).
+	_cache_dir=""
+	if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ] && [ -w "$XDG_RUNTIME_DIR" ]; then
+		_cache_dir="$XDG_RUNTIME_DIR"
+	elif [ -n "${HOME:-}" ] && [ -d "$HOME/.cache" ] && [ -w "$HOME/.cache" ]; then
+		_cache_dir="$HOME/.cache"
+	fi
+
+	# 1. Sync DB repoc packages (single-line cache, invalidated on DB mtime).
+	_pkgs_sync=""
+	_stale=0
+	_sync_cache=""
+	if [ -n "$_cache_dir" ]; then
+		_sync_cache="$_cache_dir/.oksh-comp-repoc-sync"
+	fi
+	for _db in /var/lib/repoc/sync/*.db; do
+		[ -r "$_db" ] || continue
+		if [ "$_force" = 1 ] || [ -z "$_sync_cache" ] || [ ! -r "$_sync_cache" ] || [ "$_db" -nt "$_sync_cache" ]; then
+			_stale=1
+		fi
+		break
+	done
+	if [ "$_stale" = 1 ]; then
+		if command -v repoc >/dev/null 2>&1; then
+			_pkgs_sync=$(repoc -Slq 2>/dev/null)
+			if [ -n "$_sync_cache" ] && [ -n "$_pkgs_sync" ]; then
+				set -f
+				IFS=' 	
+'
+				printf '%s\n' "$_pkgs_sync" | {
+					_line=""
+					while IFS= read -r _p; do
+						[ -n "$_p" ] && _line="${_line}${_line:+ }${_p}"
+					done
+					printf '%s\n' "$_line"
+				} > "${_sync_cache}.tmp.$$" 2>/dev/null &&
+					mv -f "${_sync_cache}.tmp.$$" "$_sync_cache" 2>/dev/null ||
+					rm -f "${_sync_cache}.tmp.$$" 2>/dev/null
+				set +f
+			fi
+		fi
+	elif [ -n "$_sync_cache" ] && [ -r "$_sync_cache" ]; then
+		IFS= read -r _pkgs_sync < "$_sync_cache"
+	fi
+
+	# 2. Installed repoc packages not already in sync DB (pure shell glob).
+	_sync_pad=" $_pkgs_sync "
+	set -A _oc_pkgs_loc
+	_i=0
+	for _p in /var/lib/repoc/local/*-*-*; do
+		[ "$_p" = '/var/lib/repoc/local/*-*-*' ] && break
+		_p=${_p##*/}
+		_p=${_p%-*-*}
+		case "$_sync_pad" in
+		*" $_p "*) ;;
+		*)
+			_oc_pkgs_loc[_i]=$_p
+			_i=$((_i + 1))
+			;;
+		esac
+	done
+
+	# 3. Extra repository packages from index.tsv (pure shell array read).
+	set -A _oc_extra
+	_n_extra=0
+	_extra_idx=""
+	if [ -r /var/cache/repoc/extra/index.tsv ]; then
+		_extra_idx=/var/cache/repoc/extra/index.tsv
+	elif [ -n "${HOME:-}" ] && [ -r "$HOME/.cache/repoc-extra/index.tsv" ]; then
+		_extra_idx="$HOME/.cache/repoc-extra/index.tsv"
+	fi
+	if [ -n "$_extra_idx" ]; then
+		while IFS='	' read -r _p _rest; do
+			[ -n "$_p" ] || continue
+			[ "$_p" = "pkgbase" ] && continue
+			_oc_extra[_n_extra]=$_p
+			_n_extra=$((_n_extra + 1))
+		done < "$_extra_idx"
+	fi
+
+	# 4. Runit services from /var/service and /etc/sv (pure shell glob).
+	set -A _oc_sva
+	set -A _oc_sve
+	set -A _oc_sv
+	_n_sva=0
+	_n_sve=0
+	_n_sv=0
+	_seen=" "
+	for _s in /var/service/* /etc/runit/runsvdir/default/*; do
+		case "$_s" in
+		*'/*') continue ;;
+		esac
+		_s=${_s##*/}
+		case "$_seen" in
+		*" $_s "*) ;;
+		*)
+			_seen="${_seen}${_s} "
+			_oc_sve[_n_sve]=$_s
+			_n_sve=$((_n_sve + 1))
+			_oc_sv[_n_sv]=$_s
+			_n_sv=$((_n_sv + 1))
+			;;
+		esac
+	done
+	for _s in /etc/sv/*; do
+		[ "$_s" = '/etc/sv/*' ] && break
+		_s=${_s##*/}
+		_oc_sva[_n_sva]=$_s
+		_n_sva=$((_n_sva + 1))
+		case "$_seen" in
+		*" $_s "*) ;;
+		*)
+			_seen="${_seen}${_s} "
+			_oc_sv[_n_sv]=$_s
+			_n_sv=$((_n_sv + 1))
+			;;
+		esac
+	done
+
+	# 5. Commands in $PATH for sudo, doas, and man (pure shell, zero stat loop).
+	set -A _oc_path
+	_n_path=0
+	_path_seen=" "
+	_path_rem="${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin}:"
+	while [ -n "$_path_rem" ]; do
+		_d=${_path_rem%%:*}
+		_path_rem=${_path_rem#*:}
+		[ -n "$_d" ] && [ -d "$_d" ] || continue
+		case "$_path_seen" in
+		*" $_d "*) continue ;;
+		*) _path_seen="${_path_seen}${_d} " ;;
+		esac
+		for _c in "$_d"/*; do
+			[ "$_c" = "$_d/*" ] && break
+			_oc_path[_n_path]=${_c##*/}
+			_n_path=$((_n_path + 1))
+		done
+	done
+
+	# 6. Network interfaces, block devices, mountpoints, and SSH hosts.
+	set -A _oc_if
+	_n_if=0
+	for _f in /sys/class/net/*; do
+		[ "$_f" = '/sys/class/net/*' ] && break
+		_oc_if[_n_if]=${_f##*/}
+		_n_if=$((_n_if + 1))
+	done
+
+	set -A _oc_dk
+	_n_dk=0
+	for _f in /dev/sd* /dev/nvme* /dev/vd* /dev/mmcblk* /dev/loop*; do
+		[ -b "$_f" ] || continue
+		_oc_dk[_n_dk]=$_f
+		_n_dk=$((_n_dk + 1))
+	done
+
+	set -A _oc_mp
+	_n_mp=0
+	if [ -r /proc/mounts ]; then
+		while IFS=' ' read -r _dev _mp _rest; do
+			case "$_mp" in
+			/*)
+				_oc_mp[_n_mp]=$_mp
+				_n_mp=$((_n_mp + 1))
+				;;
+			esac
+		done < /proc/mounts
+	fi
+
+	set -A _oc_ssh
+	_n_ssh=0
+	_seen=" "
+	for _f in "${HOME:-}/.ssh/config" /etc/ssh/ssh_config; do
+		[ -r "$_f" ] || continue
+		while IFS=' 	=' read -r _k _v; do
+			case "$_k" in
+			Host|host|HOST)
+				for _h in $_v; do
+					case "$_h" in
+					*[\*\?!]*) continue ;;
+					esac
+					case "$_seen" in
+					*" $_h "*) ;;
+					*)
+						_seen="${_seen}${_h} "
+						_oc_ssh[_n_ssh]=$_h
+						_n_ssh=$((_n_ssh + 1))
+						;;
+					esac
+				done
+				;;
+			esac
+		done < "$_f"
+	done
+	if [ -n "${HOME:-}" ] && [ -r "$HOME/.ssh/known_hosts" ]; then
+		while IFS=' 	' read -r _k _rest; do
+			case "$_k" in
+			""|\#*|\|*) continue ;;
+			esac
+			_k=${_k%%,*}
+			_k=${_k#\[}
+			_k=${_k%%\]*}
+			case "$_seen" in
+			*" $_k "*) ;;
+			*)
+				_seen="${_seen}${_k} "
+				_oc_ssh[_n_ssh]=$_k
+				_n_ssh=$((_n_ssh + 1))
+				;;
+			esac
+		done < "$HOME/.ssh/known_hosts"
+	fi
+
+	# Disable globbing while populating completion arrays.
+	set -f
+	IFS=' 	
+'
+
+	# --- Curve Linux core & package management ---
+	set -A complete_repoc_1 -- \
+		-S -Sy -Syu -Ss -Si -Sl -Sc -Scc -U -R -Rs -Rns -Rsc \
+		-Q -Qi -Ql -Qo -Qk -Qe -Qd -Qt -Qm -Qn -Qs -Qu -Qg -Qp -Qq \
+		-F -Fy -Fl -Fx -D -Dk -T -V -h \
+		--sync --upgrade --remove --query --files --database --deptest \
+		--noconfirm --needed --asdeps --asexplicit --overwrite --nodeps \
+		--root --dbpath --cachedir --config --logfile --noprogressbar \
+		--noscriptlet --verbose --quiet --version --help
+	set -A complete_repoc -- \
+		-S -Sy -Syu -Ss -Si -Sl -Sc -U -R -Rs -Rns -Q -Qi -Ql -Qo -Qk \
+		-Qe -Qd -Qt -Qm -Qs -Qu -Qq -F -Fy -Fl -D -Dk -T \
+		--noconfirm --needed --asdeps --asexplicit --overwrite --nodeps \
+		--root --dbpath --cachedir --config --logfile --noprogressbar \
+		--noscriptlet --verbose --quiet --help --version \
+		$_pkgs_sync "${_oc_pkgs_loc[@]}"
+
+	set -A complete_repoc_extra_1 -- \
+		sync search info list build install \
+		-C --cache -c --config -u --url -f --force -y --noconfirm \
+		--nocheck -h --help -V --version
+	set -A complete_repoc_extra -- \
+		--noconfirm --force --nocheck -f -y -C --cache -c --config \
+		-u --url -h --help -V --version nvidia \
+		"${_oc_extra[@]}"
+
+	set -A complete_sv_1 -- \
+		status up down once pause cont hup alarm interrupt quit 1 2 \
+		term kill exit start stop reload restart shutdown force-stop \
+		force-reload force-restart force-shutdown try-restart check \
+		-v -w
+	set -A complete_sv_2 -- "${_oc_sv[@]}"
+	set -A complete_sv -- "${_oc_sv[@]}"
+
+	set -A complete_sv_enable -- -r -l -h --help -V --version "${_oc_sva[@]}"
+	set -A complete_sv_disable -- -r -l -h --help -V --version "${_oc_sve[@]}" "${_oc_sva[@]}"
+
+	set -A complete_curvestrap -- \
+		-c -C -D -G -i -K -M -N -P -U -h --help -V --version \
+		base base-devel gui desktop $_pkgs_sync
+	set -A complete_curve_chroot -- -N -u -h --help -V --version
+	set -A complete_curve_boot_1 -- install mkinitramfs -h --help -V --version
+	set -A complete_curve_boot -- \
+		--efi-directory= --bootloader-id= --root= --kernel= \
+		--extra-cmdline= --no-nvram --bios --boot-directory= \
+		--output= -h --help -V --version
+	set -A complete_genfstab -- \
+		-f -L -P -p -t -U UUID LABEL PARTUUID PARTLABEL \
+		-h --help -V --version
+
+	# --- Privilege escalation ---
+	set -A complete_sudo_1 -- \
+		-i -s -u -g -E -H -k -K -l -n -v -h --help -V --version \
+		"${_oc_path[@]}"
+	set -A complete_doas_1 -- -C -L -n -s -u "${_oc_path[@]}"
+
+	# --- Development, VCS, containers, build systems ---
+	set -A complete_git_1 -- \
+		add am apply archive bisect branch checkout cherry-pick clean \
+		clone commit config diff fetch format-patch grep init log \
+		merge mv notes pull push rebase reflog remote reset restore \
+		revert rm show stash status submodule switch tag worktree \
+		-C --version --help
+	set -A complete_git -- \
+		--all --amend --cached --continue --abort --force \
+		--force-with-lease --graph --hard --mixed --no-edit --oneline \
+		--patch --rebase --set-upstream --short --signoff --soft \
+		--staged --stat --tags --verbose \
+		-a -b -d -D -f -m -n -p -q -S -u -v
+
+	set -A complete_podman_1 -- \
+		attach build commit cp create diff exec export history image \
+		images import info inspect kill load login logout logs network \
+		pause pod port ps pull push restart rm rmi run save search \
+		start stats stop system tag top unpause version volume wait \
+		--help --version
+	set -A complete_podman -- \
+		--rm -it -i -t -d --detach --name --cpus --memory \
+		--memory-swap --env -e --volume -v --publish -p --network \
+		--user --workdir -w --entrypoint --privileged --read-only \
+		--all -a --force -f --quiet -q --no-cache
+
+	set -A complete_meson_1 -- \
+		setup configure compile test install introspect init rewrite \
+		subprojects dist devenv env2mfile reprotest format \
+		--help --version
+	set -A complete_meson -- \
+		--prefix= --buildtype= --libdir= --libexecdir= --sysconfdir= \
+		--localstatedir= --wrap-mode= --wipe --reconfigure -D -C \
+		--jobs --verbose release debugoptimized debug plain minsize \
+		nodownload
+
+	set -A complete_ninja -- -C -f -j -k -l -n -v -d -t --version -h all install clean check test
+	set -A complete_samu -- -C -f -j -k -l -n -v -d -t -h all install clean check test
+
+	set -A complete_cmake -- \
+		-S -B -G -D -U -C -L -LA -N --build --install --target \
+		--parallel -j --config --preset --fresh --clean-first \
+		--verbose --help --version Ninja \
+		-DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+
+	set -A complete_cargo_1 -- \
+		build b check c clean doc new init add remove run r test t \
+		bench update search publish install uninstall clippy fmt \
+		metadata tree vendor --version --help
+	set -A complete_cargo -- \
+		--release --offline --locked --frozen --all-targets \
+		--all-features --no-default-features --features --target \
+		--jobs -j --manifest-path --package -p --bin --example \
+		--verbose -v --quiet -q
+
+	set -A complete_zig_1 -- \
+		build init run test translate-c fmt ast-check cc c++ ar ranlib \
+		lib objcopy ld.lld rc targets version zen env libc help
+	set -A complete_zig -- \
+		-Doptimize=ReleaseSafe -Doptimize=ReleaseFast \
+		-Doptimize=ReleaseSmall -Doptimize=Debug -Dtarget= \
+		-Dcpu=baseline --prefix --sysroot --search-prefix --summary \
+		--verbose -freference-trace
+
+	# --- Networking ---
+	set -A complete_curl -- \
+		-f -s -S -L -O -o -I -i -X -H -d -F -u -k -v -A -e -b -c -C -m \
+		--connect-timeout --max-time --retry --fail --silent \
+		--show-error --location --output --remote-name --head \
+		--include --request --header --data --data-raw \
+		--data-urlencode --form --user --insecure --verbose \
+		--compressed --http2 --resolve --unix-socket --write-out \
+		--help --version
+
+	set -A complete_ssh -- \
+		-i -p -l -L -R -D -J -F -o -N -f -T -t -v -A -X -Y -q -4 -6 \
+		"${_oc_ssh[@]}"
+	set -A complete_scp -- \
+		-i -P -r -p -C -J -F -o -q -v -O "${_oc_ssh[@]}"
+
+	set -A complete_ip_1 -- \
+		address addr link route rule neigh ntable maddress mroute \
+		tunnel tuntap netns monitor xfrm vrf \
+		-4 -6 -br -c -d -j -o -s -h
+	set -A complete_ip_2 -- \
+		show add del delete set change replace flush list get up down \
+		save restore
+	set -A complete_ip -- \
+		dev via src dst scope table metric proto mtu master nomaster \
+		up down promisc on off "${_oc_if[@]}"
+
+	set -A complete_dhcpcd -- \
+		-4 -6 -A -B -b -C -c -d -D -e -f -g -h -I -i -j -k -K -L -l \
+		-m -M -n -N -o -p -q -Q -r -S -s -t -T -U -u -v -V -w -W -x \
+		-X -y -z "${_oc_if[@]}"
+
+	set -A complete_wpa_cli_1 -- \
+		status scan scan_results list_networks select_network \
+		enable_network disable_network add_network remove_network \
+		set_network save_config reconfigure reconnect disconnect \
+		terminate ping interface -i -p -g -h -v
+	set -A complete_wpa_cli -- "${_oc_if[@]}"
+
+	# --- Storage & filesystems ---
+	set -A complete_mount -- \
+		-a -B -f -l -M -n -o -O -r -R -t -v -w \
+		--bind --rbind --move --make-private --make-shared \
+		--make-slave --read-only --types --options \
+		kestrel ext4 vfat fat32 tmpfs proc sysfs devtmpfs efivarfs \
+		overlay nfs "${_oc_dk[@]}"
+	set -A complete_umount -- \
+		-a -d -f -l -n -R -r -t -v --all --force --lazy --recursive \
+		"${_oc_mp[@]}"
+
+	set -A complete_lsblk -- \
+		-a --all -b --bytes -d --nodeps -D --discard -e --exclude \
+		-f --fs -I --include -i --ascii -J --json -l --list -m --perms \
+		-n --noheadings -o --output -O --output-all -p --paths \
+		-P --pairs -r --raw -S --scsi -s --inverse -t --topology \
+		-h --help -V --version \
+		NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,UUID,LABEL,MODEL
+
+	set -A complete_cfdisk -- -z --zero -h --help -V --version "${_oc_dk[@]}"
+	set -A complete_fdisk -- \
+		-l --list -b --sector-size -u --units -c --compatibility \
+		-s --getsz -t --type -h --help -V --version "${_oc_dk[@]}"
+
+	set -A complete_mkfs_kestrel -- \
+		-L -U -d -s -H -S -Z -e -O --meta-dev --zoned --max-size \
+		-K -f -q -v --version -h --help \
+		remount-ro continue panic data_csum zoned "${_oc_dk[@]}"
+	set -A complete_fsck_kestrel -- \
+		-n -y -p -a -f -D --verify-data --meta-dev -v --version \
+		-h --help "${_oc_dk[@]}"
+
+	# --- Desktop, Flatpak, system inspection & process control ---
+	set -A complete_flatpak_1 -- \
+		install uninstall update list info search run override enter \
+		ps kill history remotes remote-add remote-delete remote-modify \
+		remote-ls repair permission-show permission-reset \
+		document-list config --user --system --help --version
+	set -A complete_flatpak -- \
+		--user --system --assumeyes -y --noninteractive --reinstall \
+		--or-update --delete-data --unused --app --runtime --columns= \
+		--filesystem= --socket= --device= --share= --env= --talk-name= \
+		flathub
+
+	set -A complete_wlr_randr -- \
+		--output --on --off --mode --custom-mode --preferred --pos \
+		--transform --scale --adaptive-sync --json --help \
+		normal 90 180 270 flipped flipped-90 flipped-180 flipped-270 \
+		enabled disabled
+
+	set -A complete_htop -- \
+		-C --no-color -d --delay= -F --filter= -h --help \
+		-H --highlight-changes= -M --no-mouse -p --pid= \
+		-s --sort-key= -t --tree -u --user= -U --no-unicode \
+		-V --version --readonly --drop-capabilities
+
+	set -A complete_man_1 -- 1 2 3 4 5 6 7 8 -a -f -k -l -w -T -h "${_oc_path[@]}"
+	set -A complete_man -- "${_oc_path[@]}"
+
+	set -A complete_kill_1 -- \
+		-1 -2 -9 -15 -HUP -INT -QUIT -KILL -TERM -USR1 -USR2 \
+		-STOP -CONT -l -s
+	set -A complete_pkill_1 -- \
+		-1 -2 -9 -15 -HUP -INT -QUIT -KILL -TERM -USR1 -USR2 \
+		-STOP -CONT -f -x -u -U -g -P -n -o -v -c -l -e
+
+	unset _oc_pkgs_loc _oc_extra _oc_sva _oc_sve _oc_sv _oc_path _oc_if _oc_dk _oc_mp _oc_ssh
+	IFS=$_old_ifs
+	if [ "$_noglob" = 0 ]; then
+		set +f
+	fi
+	if [ "$_nounset" = 1 ]; then
+		set -u
+	fi
+	_OKSH_COMPLETION_LOADED=1
+}
+
+oksh-comp-reload() {
+	_oksh_comp_load 1
+}
+
+_oksh_comp_load 0

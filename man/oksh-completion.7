@@ -1,0 +1,128 @@
+.\" SPDX-License-Identifier: 0BSD
+.Dd December 16, 2026
+.Dt OKSH-COMPLETION 7
+.Os "Curve Linux"
+.Sh NAME
+.Nm oksh-completion
+.Nd programmable tab completion for oksh on Curve Linux
+.Sh DESCRIPTION
+.Nm
+provides Curve Linux programmable tab-completion arrays for
+.Xr oksh 1
+(including interactive
+.Pa /bin/sh ) .
+.Pp
+Completions are loaded automatically for both login shells and non-login
+interactive terminal emulators (such as
+.Xr foot 1 ,
+.Xr st 1 ,
+.Xr curve-chroot 8 ,
+and
+.Xr su 1 ) :
+.Bl -tag -width Ds
+.It Pa /etc/profile.d/oksh-completion.sh
+Exports
+.Ev ENV Ns = Ns Pa /etc/ksh.kshrc
+(preserving any pre-existing
+.Ev ENV )
+so graphical sessions propagate it to terminal emulators, and loads
+completions once in interactive login shells.
+.It Pa /etc/ksh.kshrc
+Guards on interactive
+.Xr oksh 1 ,
+sources
+.Pa /usr/share/oksh-completion/oksh_completion
+unless already loaded in the current shell, and chains
+.Pa ~/.kshrc
+if readable.
+.It Pa /usr/share/oksh-completion/oksh_completion
+Populates
+.Va complete_*
+arrays for Curve Linux utilities and common system commands.
+.El
+.Sh COMMANDS
+Built-in completion coverage includes
+.Xr repoc 8 ,
+.Xr repoc-extra 8 ,
+.Xr sv 8 ,
+.Xr sv-enable 8 ,
+.Xr sv-disable 8 ,
+.Xr curvestrap 8 ,
+.Xr curve-chroot 8 ,
+.Xr curve-boot 8 ,
+.Xr genfstab 8 ,
+.Xr sudo 8 ,
+.Xr doas 1 ,
+.Xr git 1 ,
+.Xr podman 1 ,
+.Xr curl 1 ,
+.Xr ssh 1 ,
+.Xr scp 1 ,
+.Xr ip 8 ,
+.Xr dhcpcd 8 ,
+.Xr wpa_cli 8 ,
+.Xr mount 8 ,
+.Xr umount 8 ,
+.Xr lsblk 8 ,
+.Xr cfdisk 8 ,
+.Xr fdisk 8 ,
+.Xr mkfs.kestrel 8 ,
+.Xr fsck.kestrel 8 ,
+.Xr flatpak 1 ,
+.Xr wlr-randr 1 ,
+.Xr meson 1 ,
+.Xr ninja 1 ,
+.Xr cmake 1 ,
+.Xr cargo 1 ,
+.Xr zig 1 ,
+.Xr htop 1 ,
+.Xr man 1 ,
+.Xr kill 1 ,
+and
+.Xr pkill 1 .
+.Pp
+Commands containing
+.Sq - ,
+.Sq . ,
+or
+.Sq +
+map those characters to
+.Sq _
+when looking up
+.Va complete_<cmd>_<pos>
+and
+.Va complete_<cmd>
+arrays (for example,
+.Ic repoc-extra
+uses
+.Va complete_repoc_extra_1
+and
+.Va complete_repoc_extra ) .
+.Sh FUNCTIONS
+.Bl -tag -width Ds
+.It Fn oksh-comp-reload
+Re-reads installed and synced
+.Xr repoc 8
+packages,
+.Pa /var/cache/repoc/extra/index.tsv ,
+runit services,
+.Ev PATH
+executables, network interfaces, block devices, mount points, and SSH hosts
+in the current shell.
+.El
+.Sh FILES
+.Bl -tag -width /usr/share/oksh-completion/oksh_completion -compact
+.It Pa /etc/profile.d/oksh-completion.sh
+Login shell environment and loader hook.
+.It Pa /etc/ksh.kshrc
+System interactive
+.Xr oksh 1
+startup file.
+.It Pa /usr/share/oksh-completion/oksh_completion
+Completion definitions and
+.Fn oksh-comp-reload .
+.El
+.Sh SEE ALSO
+.Xr oksh 1 ,
+.Xr repoc 8 ,
+.Xr repoc-extra 8
