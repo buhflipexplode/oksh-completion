@@ -493,6 +493,41 @@ _oksh_comp_load() {
 		-m -M -n -N -o -p -q -Q -r -S -s -t -T -U -u -v -V -w -W -x \
 		-X -y -z "${_oc_if[@]}"
 
+	set -A complete_ntpctl_1 -- -s
+	set -A complete_ntpctl_2 -- all peers Sensors status
+	set -A complete_ntpctl -- -s all peers Sensors status
+
+	set -A complete_ntpd -- \
+		-4 -6 -c -d -f -g -i -k -l -L -m -n -N -p -P -q -s -S -u -v -x \
+		/etc/ntpd.conf /etc/ntp.conf
+
+	set -A complete_sntp -- \
+		-a -d -D -m -M -p -q -r -s -S -t \
+		pool.ntp.org time.cloudflare.com 127.0.0.1
+
+	set -A complete_ntpdate -- \
+		-4 -6 -a -B -b -d -e -k -o -p -q -s -t -u -v \
+		pool.ntp.org time.cloudflare.com 127.0.0.1
+
+	set -A complete_ntpq_1 -- \
+		-4 -6 -c -d -D -i -n -p -w --peers --numeric --command \
+		--interactive --wide --help --version
+	set -A complete_ntpq -- \
+		-4 -6 -c -d -D -i -n -p -w --peers --numeric --command \
+		--interactive --wide peers associations lassociations rv \
+		readvar sysinfo sysstats kerninfo mrv version help localhost
+
+	set -A complete_chronyc_1 -- \
+		tracking sources sourcestats activity ntpdata serverstats \
+		clients makestep burst waitsync online offline reload \
+		reselect rtcdata trimrtc writertc authdata selectdata \
+		smoothing dump help -4 -6 -a -c -d -e -f -h -m -n -N -p -v
+	set -A complete_chronyc -- \
+		tracking sources sourcestats activity ntpdata serverstats \
+		clients makestep burst waitsync online offline reload \
+		reselect rtcdata trimrtc writertc authdata selectdata \
+		smoothing dump help -4 -6 -a -c -d -e -f -h -m -n -N -p -v
+
 	set -A complete_wpa_cli_1 -- \
 		status scan scan_results bss list_networks select_network \
 		enable_network disable_network add_network remove_network \
