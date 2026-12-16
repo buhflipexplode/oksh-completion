@@ -611,6 +611,11 @@ _oksh_comp_load() {
 		normal 90 180 270 flipped flipped-90 flipped-180 flipped-270 \
 		enabled disabled
 
+	set -A complete_curve_logout_1 -- \
+		logout --now lock --lock reboot --reboot poweroff --poweroff -h --help
+	set -A complete_curve_logout -- \
+		logout --now lock --lock reboot --reboot poweroff --poweroff -h --help
+
 	set -A complete_htop -- \
 		-C --no-color -d --delay= -F --filter= -h --help \
 		-H --highlight-changes= -M --no-mouse -p --pid= \
