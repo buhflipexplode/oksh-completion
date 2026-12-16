@@ -266,6 +266,14 @@ _oksh_comp_load() {
 		-u --url -h --help -V --version nvidia \
 		"${_oc_extra[@]}"
 
+	set -A complete_repolop_1 -- \
+		-l --list -t --time -c --current -i --info -s --search \
+		-f --file -b --dbpath -v --verbose -h --help -V --version
+	set -A complete_repolop -- \
+		-l --list -t --time -c --current -i --info -s --search \
+		-f --file -b --dbpath -v --verbose -h --help -V --version \
+		$_pkgs_sync "${_oc_pkgs_loc[@]}" "${_oc_extra[@]}"
+
 	set -A complete_sv_1 -- \
 		status up down once pause cont hup alarm interrupt quit 1 2 \
 		term kill exit start stop reload restart shutdown force-stop \
@@ -281,11 +289,15 @@ _oksh_comp_load() {
 		-c -C -D -G -i -K -M -N -P -U -h --help -V --version \
 		base base-devel gui desktop $_pkgs_sync
 	set -A complete_curve_chroot -- -N -u -h --help -V --version
-	set -A complete_curve_boot_1 -- install mkinitramfs -h --help -V --version
+	set -A complete_curve_boot_1 -- \
+		install update status mkinitramfs -h --help -V --version
 	set -A complete_curve_boot -- \
 		--efi-directory= --bootloader-id= --root= --kernel= \
-		--extra-cmdline= --no-nvram --bios --boot-directory= \
-		--output= -h --help -V --version
+		--extra-cmdline= --root-uuid= --root-fstype= --no-nvram \
+		--bios --boot-directory= --output= -h --help -V --version
+	set -A complete_mkinitramfs -- \
+		-P --all -k --kernel -g -o --output -c --config -r --root \
+		--no-esp -v --verbose -h --help -V --version
 	set -A complete_genfstab -- \
 		-f -L -P -p -t -U UUID LABEL PARTUUID PARTLABEL \
 		-h --help -V --version
