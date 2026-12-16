@@ -280,9 +280,11 @@ _oksh_comp_load() {
 
 	set -A complete_repoc_extra_1 -- \
 		sync search info list build install \
+		-B --build --no-bin --bin-url \
 		-C --cache -c --config -u --url -f --force -y --noconfirm \
 		--nocheck -h --help -V --version
 	set -A complete_repoc_extra -- \
+		-B --build --no-bin --bin-url \
 		--noconfirm --force --nocheck -f -y -C --cache -c --config \
 		-u --url -h --help -V --version nvidia \
 		"${_oc_extra[@]}"
@@ -457,6 +459,34 @@ _oksh_comp_load() {
 	set -A complete_ip -- \
 		dev via src dst scope table metric proto mtu master nomaster \
 		up down promisc on off "${_oc_if[@]}"
+
+	set -A complete_ifconfig -- \
+		-a -S up down netmask broadcast mtu hw ether promisc -promisc \
+		allmulti -allmulti multicast -multicast arp -arp pointopoint \
+		add del "${_oc_if[@]}"
+	set -A complete_netstat -- \
+		-t -u -w -x -l -a -n -p -e -W -r -i -s -tulnp -tuln -rn -anp
+	set -A complete_route -- \
+		-n -e -A inet inet6 add del default gw netmask dev metric \
+		reject "${_oc_if[@]}"
+	set -A complete_arp -- -a -n -v -i -s -d -an "${_oc_if[@]}"
+	set -A complete_ss -- \
+		-t -u -w -x -l -a -n -p -4 -6 -H -s -tulnp -tuln -anp
+	set -A complete_rfkill_1 -- list block unblock event help
+	set -A complete_rfkill -- \
+		list block unblock all wifi wlan bluetooth uwb ultrawideband \
+		wimax wwan gps fm nfc
+	set -A complete_mii_tool -- -v -r -R -w -l -A -F "${_oc_if[@]}"
+	set -A complete_nameif -- -c -s "${_oc_if[@]}"
+	set -A complete_iptunnel_1 -- add change del show list help
+	set -A complete_iptunnel -- \
+		add change del show mode ipip gre sit remote local ttl dev \
+		"${_oc_if[@]}"
+	set -A complete_ipmaddr_1 -- show add del help
+	set -A complete_ipmaddr -- show add del dev "${_oc_if[@]}"
+	set -A complete_tunctl -- -t -d -u -g -b -p -f "${_oc_if[@]}"
+	set -A complete_traceroute -- -n -I -U -T -m -q -w -p -f -s -i "${_oc_if[@]}"
+	set -A complete_traceroute6 -- -n -I -U -T -m -q -w -p -f -s -i "${_oc_if[@]}"
 
 	set -A complete_dhcpcd -- \
 		-4 -6 -A -B -b -C -c -d -D -e -f -g -h -I -i -j -k -K -L -l \
