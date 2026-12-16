@@ -7,8 +7,8 @@
 _oksh_comp_load() {
 	typeset _force _noglob _nounset _old_ifs _cache_dir _sync_cache _stale _db
 	typeset _p _s _d _c _f _k _v _h _rest _mp _dev _path_rem
-	typeset _pkgs_sync _sync_pad _extra_idx _seen _path_seen
-	typeset -i _i _j _n_extra _n_sva _n_sve _n_sv _n_path _n_if _n_dk _n_mp _n_ssh
+	typeset _pkgs_sync _sync_pad _extra_idx _seen _path_seen _user_sv_dir
+	typeset -i _i _j _n_extra _n_sva _n_sve _n_sv _n_svu _n_path _n_if _n_dk _n_mp _n_ssh
 
 	_force=${1:-0}
 	case "$-" in
@@ -131,6 +131,27 @@ _oksh_comp_load() {
 		_s=${_s##*/}
 		_oc_sva[_n_sva]=$_s
 		_n_sva=$((_n_sva + 1))
+		case "$_seen" in
+		*" $_s "*) ;;
+		*)
+			_seen="${_seen}${_s} "
+			_oc_sv[_n_sv]=$_s
+			_n_sv=$((_n_sv + 1))
+			;;
+		esac
+	done
+
+	set -A _oc_svu
+	_n_svu=0
+	_user_sv_dir="${XDG_CONFIG_HOME:-${HOME:-}/.config}/service"
+	for _s in /etc/user-sv/* "$_user_sv_dir"/*; do
+		case "$_s" in
+		*'/*') continue ;;
+		esac
+		[ -e "$_s" ] || continue
+		_s=${_s##*/}
+		_oc_svu[_n_svu]=$_s
+		_n_svu=$((_n_svu + 1))
 		case "$_seen" in
 		*" $_s "*) ;;
 		*)
@@ -285,6 +306,27 @@ _oksh_comp_load() {
 	set -A complete_sv_enable -- -r -l -h --help -V --version "${_oc_sva[@]}"
 	set -A complete_sv_disable -- -r -l -h --help -V --version "${_oc_sve[@]}" "${_oc_sva[@]}"
 
+	set -A complete_rsv_1 -- \
+		status list ls enable disable start stop restart reload hup \
+		once check up down pause cont term kill force-stop \
+		force-restart log help version \
+		-u --user -r --root -w --wait -h --help -V --version
+	set -A complete_rsv_2 -- \
+		--now -f --follow -n --lines -a --all -u --user \
+		status list ls enable disable start stop restart reload hup \
+		once check up down pause cont term kill force-stop \
+		force-restart log "${_oc_sv[@]}"
+	set -A complete_rsv -- \
+		--now -f --follow -n --lines -a --all -u --user -r --root \
+		-w --wait -h --help -V --version "${_oc_sv[@]}"
+
+	set -A complete_svlog_1 -- \
+		-u --user -f --follow -n --lines -a --all -h --help -V --version \
+		"${_oc_sv[@]}"
+	set -A complete_svlog -- \
+		-u --user -f --follow -n --lines -a --all -h --help -V --version \
+		"${_oc_sv[@]}"
+
 	set -A complete_curvestrap -- \
 		-c -C -D -G -i -K -M -N -P -U -h --help -V --version \
 		base base-devel gui desktop $_pkgs_sync
@@ -372,6 +414,23 @@ _oksh_comp_load() {
 		-Dcpu=baseline --prefix --sysroot --search-prefix --summary \
 		--verbose -freference-trace
 
+	set -A complete_lldb_1 -- \
+		-f --file -a --arch -c --core -p --attach-pid -n --attach-name \
+		-w --wait-for -o --one-line -O --one-line-before-file \
+		-k --one-line-on-crash -s --source -S --source-before-file \
+		-K --source-on-crash -b --batch -Q --source-quietly \
+		-e --editor -x --no-lldbinit -X --no-use-colors \
+		-l --script-language -d --debug -P --python-path \
+		-v --version -h --help --
+	set -A complete_lldb -- \
+		-f --file -a --arch -c --core -p --attach-pid -n --attach-name \
+		-w --wait-for -o --one-line -O --one-line-before-file \
+		-k --one-line-on-crash -s --source -S --source-before-file \
+		-K --source-on-crash -b --batch -Q --source-quietly \
+		-e --editor -x --no-lldbinit -X --no-use-colors \
+		-l --script-language -d --debug -P --python-path \
+		-v --version -h --help --
+
 	# --- Networking ---
 	set -A complete_curl -- \
 		-f -s -S -L -O -o -I -i -X -H -d -F -u -k -v -A -e -b -c -C -m \
@@ -405,11 +464,37 @@ _oksh_comp_load() {
 		-X -y -z "${_oc_if[@]}"
 
 	set -A complete_wpa_cli_1 -- \
-		status scan scan_results list_networks select_network \
+		status scan scan_results bss list_networks select_network \
 		enable_network disable_network add_network remove_network \
-		set_network save_config reconfigure reconnect disconnect \
-		terminate ping interface -i -p -g -h -v
-	set -A complete_wpa_cli -- "${_oc_if[@]}"
+		set_network get_network save_config reconfigure reconnect \
+		reassociate disconnect terminate ping interface log_level \
+		-a -B -G -i -p -g -h -v
+	set -A complete_wpa_cli -- \
+		status scan scan_results bss list_networks select_network \
+		enable_network disable_network add_network remove_network \
+		set_network get_network save_config reconfigure reconnect \
+		reassociate disconnect terminate ping interface \
+		-i -p -g -h -v "${_oc_if[@]}"
+
+	set -A complete_netui_1 -- connect status hostname -h --help -V --version
+	set -A complete_netui -- connect status hostname -h --help -V --version
+
+	set -A complete_bttui_1 -- -h --help -V --version
+	set -A complete_bttui -- -h --help -V --version
+
+	set -A complete_curvenet_1 -- \
+		status wifi radio hostname -h --help -V --version
+	set -A complete_curvenet_2 -- \
+		list connect disconnect forget wifi bt on off
+	set -A complete_curvenet -- \
+		--iface wifi bt on off list connect disconnect forget \
+		-h --help -V --version "${_oc_if[@]}"
+
+	set -A complete_curvebt_1 -- \
+		status power scan devices pair trust connect disconnect remove \
+		-h --help -V --version
+	set -A complete_curvebt -- \
+		on off 5 10 15 -h --help -V --version
 
 	# --- Storage & filesystems ---
 	set -A complete_mount -- \
@@ -477,7 +562,7 @@ _oksh_comp_load() {
 		-1 -2 -9 -15 -HUP -INT -QUIT -KILL -TERM -USR1 -USR2 \
 		-STOP -CONT -f -x -u -U -g -P -n -o -v -c -l -e
 
-	unset _oc_pkgs_loc _oc_extra _oc_sva _oc_sve _oc_sv _oc_path _oc_if _oc_dk _oc_mp _oc_ssh
+	unset _oc_pkgs_loc _oc_extra _oc_sva _oc_sve _oc_sv _oc_svu _oc_path _oc_if _oc_dk _oc_mp _oc_ssh
 	IFS=$_old_ifs
 	if [ "$_noglob" = 0 ]; then
 		set +f
