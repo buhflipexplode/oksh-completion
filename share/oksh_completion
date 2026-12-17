@@ -350,7 +350,11 @@ _oksh_comp_load() {
 	set -A complete_sudo_1 -- \
 		-i -s -u -g -E -H -k -K -l -n -v -h --help -V --version \
 		"${_oc_path[@]}"
+	set -A complete_sudo -- \
+		-i -s -u -g -E -H -k -K -l -n -v -h --help -V --version \
+		"${_oc_path[@]}"
 	set -A complete_doas_1 -- -C -L -n -s -u "${_oc_path[@]}"
+	set -A complete_doas -- -C -L -n -s -u "${_oc_path[@]}"
 
 	# --- Development, VCS, containers, build systems ---
 	set -A complete_git_1 -- \
@@ -548,11 +552,13 @@ _oksh_comp_load() {
 	set -A complete_bttui -- -h --help -V --version
 
 	set -A complete_curvenet_1 -- \
-		status wifi radio hostname -h --help -V --version
+		status wifi radio hostname firewall -h --help -V --version
 	set -A complete_curvenet_2 -- \
-		list connect disconnect forget wifi bt on off
+		list connect disconnect forget wifi bt on off \
+		status enable disable allow-ssh deny-ssh
 	set -A complete_curvenet -- \
 		--iface wifi bt on off list connect disconnect forget \
+		status enable disable allow-ssh deny-ssh \
 		-h --help -V --version "${_oc_if[@]}"
 
 	set -A complete_curvebt_1 -- \
